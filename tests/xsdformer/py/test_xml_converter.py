@@ -1,9 +1,11 @@
+import binascii
 import os
 import subprocess
 import sys
 import types
 import xml.etree.ElementTree as ET
 
+import pytest
 from google.protobuf import text_format
 from lxml import etree
 
@@ -352,6 +354,11 @@ _DATE_XSD = """
     <xs:complexType>
       <xs:sequence>
         <xs:element name="date" type="xs:date"/>
+        <xs:element name="offset_date" type="xs:date"/>
+        <xs:element name="naive_date" type="xs:date"/>
+        <xs:element name="date_time" type="xs:dateTime"/>
+        <xs:element name="offset_date_time" type="xs:dateTime"/>
+        <xs:element name="naive_date_time" type="xs:dateTime"/>
       </xs:sequence>
     </xs:complexType>
   </xs:element>
@@ -361,12 +368,33 @@ _DATE_XSD = """
 _DATE_XML = """
 <root>
   <date>2025-07-31Z</date>
+  <offset_date>2025-07-31+10:00</offset_date>
+  <naive_date>2025-07-31</naive_date>
+  <date_time>2025-07-31T01:02:03Z</date_time>
+  <offset_date_time>2025-07-31T01:02:03.25+10:00</offset_date_time>
+  <naive_date_time>2025-07-31T01:02:03</naive_date_time>
 </root>
 """
 
 _DATE_PROTO = """
 date {
   seconds: 1753920000
+}
+offset_date {
+  seconds: 1753884000
+}
+naive_date {
+  seconds: 1753920000
+}
+date_time {
+  seconds: 1753923723
+}
+offset_date_time {
+  seconds: 1753887723
+  nanos: 250000000
+}
+naive_date_time {
+  seconds: 1753923723
 }
 """
 
@@ -384,6 +412,149 @@ def test_xsd_date(
     root = etree.XML(_DATE_XML, parser=None)
     proto = date_module.Root(root)
     expected_proto = text_format.Parse(_DATE_PROTO, date_pb2.Root())
+    assert proto == expected_proto
+
+
+_BINARY_XSD = """
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:element name="root">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="encoded" type="xs:base64Binary"/>
+        <xs:element name="hex" type="xs:hexBinary"/>
+        <xs:element name="empty" type="xs:base64Binary"/>
+        <xs:element name="chunk" type="xs:base64Binary" maxOccurs="unbounded"/>
+      </xs:sequence>
+      <xs:attribute name="digest" type="xs:hexBinary"/>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>
+"""
+
+_BINARY_XML = """
+<root digest="00ff">
+  <encoded>
+    aGVsbG8g
+    d29ybGQ=
+  </encoded>
+  <hex> DEADbeef </hex>
+  <empty/>
+  <chunk>AA==</chunk>
+  <chunk>/w==</chunk>
+</root>
+"""
+
+_BINARY_PROTO = r"""
+digest: "\000\377"
+encoded: "hello world"
+hex: "\336\255\276\357"
+chunk: "\000"
+chunk: "\377"
+"""
+
+
+def test_xsd_binary(
+    py_converter_module_factory: conftest.PyConverterModuleFactory,
+) -> None:
+    binary_module = py_converter_module_factory(
+        _BINARY_XSD,
+        proto_namespace='binary',
+        py_module='binary',
+    )
+    binary_pb2 = binary_module.binary_pb2
+
+    root = etree.XML(_BINARY_XML, parser=None)
+    proto = binary_module.Root(root)
+    expected_proto = text_format.Parse(_BINARY_PROTO, binary_pb2.Root())
+    assert proto == expected_proto
+
+
+@pytest.mark.parametrize(
+    ('elem', 'value'),
+    [
+        ('encoded', 'not*base64'),
+        ('encoded', 'aGVsbG8'),
+        ('hex', 'abc'),
+        ('hex', 'zz'),
+    ],
+)
+def test_xsd_binary_rejects_malformed_value(
+    py_converter_module_factory: conftest.PyConverterModuleFactory,
+    elem: str,
+    value: str,
+) -> None:
+    binary_module = py_converter_module_factory(
+        _BINARY_XSD,
+        proto_namespace='binary',
+        py_module='binary',
+    )
+    values = {'encoded': 'AA==', 'hex': '00'} | {elem: value}
+    root = etree.XML(
+        f'<root><encoded>{values["encoded"]}</encoded><hex>{values["hex"]}</hex><empty/><chunk>AA==</chunk></root>',
+        parser=None,
+    )
+    with pytest.raises(binascii.Error):
+        binary_module.Root(root)
+
+
+_BUILTINS_XSD = """
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:element name="root">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="token" type="xs:token"/>
+        <xs:element name="refs" type="xs:IDREFS"/>
+        <xs:element name="small" type="xs:byte"/>
+        <xs:element name="big" type="xs:unsignedLong"/>
+        <xs:element name="ratio" type="xs:float"/>
+        <xs:element name="at" type="xs:time"/>
+        <xs:element name="span" type="xs:duration"/>
+      </xs:sequence>
+      <xs:attribute name="year" type="xs:gYear"/>
+      <xs:attribute name="port" type="xs:unsignedShort"/>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>
+"""
+
+_BUILTINS_XML = """
+<root year="2026+10:00" port="8080">
+  <token>abc</token>
+  <refs>a1 a2 a3</refs>
+  <small>-128</small>
+  <big>18446744073709551615</big>
+  <ratio>0.5</ratio>
+  <at>13:20:00.5+10:00</at>
+  <span>P1Y2M3DT4H</span>
+</root>
+"""
+
+_BUILTINS_PROTO = """
+year: "2026+10:00"
+port: 8080
+token: "abc"
+refs: "a1 a2 a3"
+small: -128
+big: 18446744073709551615
+ratio: 0.5
+at: "13:20:00.5+10:00"
+span: "P1Y2M3DT4H"
+"""
+
+
+def test_xsd_builtins(
+    py_converter_module_factory: conftest.PyConverterModuleFactory,
+) -> None:
+    builtins_module = py_converter_module_factory(
+        _BUILTINS_XSD,
+        proto_namespace='builtins',
+        py_module='builtins_converter',
+    )
+    builtins_pb2 = builtins_module.builtins_pb2
+
+    root = etree.XML(_BUILTINS_XML, parser=None)
+    proto = builtins_module.Root(root)
+    expected_proto = text_format.Parse(_BUILTINS_PROTO, builtins_pb2.Root())
     assert proto == expected_proto
 
 

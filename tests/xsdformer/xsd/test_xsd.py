@@ -1,5 +1,7 @@
 import io
 
+import pytest
+
 from xsdformer.xsd import xsd
 
 _TEST_XSD = """
@@ -410,6 +412,157 @@ def test_user_defined_simple_types() -> None:
     assert 'union_field' in fields
     union_field = fields['union_field']
     assert union_field.proto_type is xsd.AtomicType.STRING
+
+
+_BINARY_XSD = """
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:simpleType name="Digest">
+    <xs:restriction base="xs:hexBinary">
+      <xs:length value="20" />
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:complexType name="RootType">
+    <xs:sequence>
+      <xs:element name="encoded" type="xs:base64Binary" />
+      <xs:element name="hex" type="xs:hexBinary" />
+      <xs:element name="digest" type="Digest" />
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element name="root" type="RootType" />
+</xs:schema>
+"""
+
+
+def test_binary_types() -> None:
+    type_defs = xsd.process_xsd(io.StringIO(_BINARY_XSD))
+    type_defs_by_name = {t.name: t for t in type_defs if t.name}
+
+    fields = {f.name: f for f in type_defs_by_name['RootType'].get_fields()}
+    assert fields['encoded'].proto_type is xsd.AtomicType.BASE64_BINARY
+    assert fields['hex'].proto_type is xsd.AtomicType.HEX_BINARY
+    assert fields['digest'].proto_type is xsd.AtomicType.HEX_BINARY
+    assert xsd.AtomicType.BASE64_BINARY.proto_str == 'bytes'
+    assert xsd.AtomicType.HEX_BINARY.proto_str == 'bytes'
+
+
+# Every XSD 1.0 built-in simple type (19 primitive, 25 derived).
+_BUILTIN_TYPES = {
+    'string': xsd.AtomicType.STRING,
+    'normalizedString': xsd.AtomicType.STRING,
+    'token': xsd.AtomicType.STRING,
+    'language': xsd.AtomicType.STRING,
+    'Name': xsd.AtomicType.STRING,
+    'NCName': xsd.AtomicType.STRING,
+    'NMTOKEN': xsd.AtomicType.STRING,
+    'NMTOKENS': xsd.AtomicType.STRING,
+    'ID': xsd.AtomicType.ID,
+    'IDREF': xsd.AtomicType.STRING,
+    'IDREFS': xsd.AtomicType.STRING,
+    'ENTITY': xsd.AtomicType.STRING,
+    'ENTITIES': xsd.AtomicType.STRING,
+    'QName': xsd.AtomicType.STRING,
+    'NOTATION': xsd.AtomicType.STRING,
+    'anyURI': xsd.AtomicType.URI,
+    'boolean': xsd.AtomicType.BOOL,
+    'float': xsd.AtomicType.FLOAT,
+    'double': xsd.AtomicType.DOUBLE,
+    'decimal': xsd.AtomicType.DOUBLE,
+    'byte': xsd.AtomicType.INT32,
+    'short': xsd.AtomicType.INT32,
+    'int': xsd.AtomicType.INT32,
+    'long': xsd.AtomicType.INT64,
+    'integer': xsd.AtomicType.INT64,
+    'negativeInteger': xsd.AtomicType.INT64,
+    'nonPositiveInteger': xsd.AtomicType.INT64,
+    'unsignedByte': xsd.AtomicType.UINT32,
+    'unsignedShort': xsd.AtomicType.UINT32,
+    'unsignedInt': xsd.AtomicType.UINT32,
+    'unsignedLong': xsd.AtomicType.UINT64,
+    'nonNegativeInteger': xsd.AtomicType.UINT64,
+    'positiveInteger': xsd.AtomicType.UINT64,
+    'date': xsd.AtomicType.DATE,
+    'dateTime': xsd.AtomicType.DATE,
+    'time': xsd.AtomicType.STRING,
+    'duration': xsd.AtomicType.STRING,
+    'gYear': xsd.AtomicType.STRING,
+    'gYearMonth': xsd.AtomicType.STRING,
+    'gMonth': xsd.AtomicType.STRING,
+    'gMonthDay': xsd.AtomicType.STRING,
+    'gDay': xsd.AtomicType.STRING,
+    'base64Binary': xsd.AtomicType.BASE64_BINARY,
+    'hexBinary': xsd.AtomicType.HEX_BINARY,
+}
+
+
+@pytest.mark.parametrize(('builtin', 'expected'), _BUILTIN_TYPES.items())
+def test_builtin_type(builtin: str, expected: xsd.AtomicType) -> None:
+    schema = f"""
+    <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+      <xs:complexType name="RootType">
+        <xs:sequence>
+          <xs:element name="elem" type="xs:{builtin}" />
+        </xs:sequence>
+        <xs:attribute name="attr" type="xs:{builtin}" />
+      </xs:complexType>
+      <xs:element name="root" type="RootType" />
+    </xs:schema>
+    """
+    (root_type,) = xsd.process_xsd(io.StringIO(schema))
+    fields = {f.name: f for f in root_type.get_fields()}
+    assert fields['elem'].proto_type is expected
+    assert fields['attr'].proto_type is expected
+
+
+_LIST_XSD = """
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:simpleType name="Ints">
+    <xs:list itemType="xs:int" />
+  </xs:simpleType>
+  <xs:simpleType name="IntsOrText">
+    <xs:union memberTypes="Ints xs:string" />
+  </xs:simpleType>
+  <xs:simpleType name="Tokens">
+    <xs:restriction base="xs:NMTOKENS">
+      <xs:enumeration value="a b" />
+      <xs:enumeration value="c" />
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:complexType name="Refs">
+    <xs:simpleContent>
+      <xs:extension base="xs:IDREFS">
+        <xs:attribute name="kind" type="xs:string" />
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+  <xs:complexType name="RootType">
+    <xs:sequence>
+      <xs:element name="ints" type="Ints" />
+      <xs:element name="ints_or_text" type="IntsOrText" />
+      <xs:element name="tokens" type="Tokens" />
+      <xs:element name="refs" type="Refs" />
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element name="root" type="RootType" />
+</xs:schema>
+"""
+
+
+def test_list_type() -> None:
+    type_defs = xsd.process_xsd(io.StringIO(_LIST_XSD))
+    type_defs_by_name = {t.name: t for t in type_defs if t.name}
+
+    fields = {f.name: f for f in type_defs_by_name['RootType'].get_fields()}
+    assert fields['ints'].proto_type is xsd.AtomicType.STRING
+    assert fields['ints_or_text'].proto_type is xsd.AtomicType.STRING
+    assert fields['tokens'].proto_type is xsd.AtomicType.STRING
+
+    # List-typed simple content keeps its message and attributes.
+    refs_type = type_defs_by_name['Refs']
+    assert fields['refs'].proto_type is refs_type
+    assert {f.name: f.proto_type for f in refs_type.get_fields()} == {
+        'kind': xsd.AtomicType.STRING,
+        'value': xsd.AtomicType.STRING,
+    }
 
 
 _DOCUMENTATION_XSD = """
