@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import binascii
 import collections
 import datetime
 import functools
@@ -83,6 +85,15 @@ def _xml_bool(val: str) -> int:
             return True
         case _:
             raise ValueError(f'Invalid boolean value: {val}')
+
+
+def _xml_base64(val: str | None) -> bytes:
+    # The xs:base64Binary lexical space allows whitespace between characters.
+    return base64.b64decode(''.join((val or '').split()), validate=True)
+
+
+def _xml_hex(val: str | None) -> bytes:
+    return binascii.unhexlify((val or '').strip())
 
 
 def _xml_date(val: str) -> datetime.datetime:
@@ -239,6 +250,8 @@ _PROTO_PY_CONVERTER_METHODS: tuple[Callable[..., Any], ...] = (
     _consume_if,
     _xml_as_str,
     _xml_bool,
+    _xml_base64,
+    _xml_hex,
     _xml_date,
     _find_child,
     _parse_date_element,
@@ -268,7 +281,8 @@ def _make_atom_caster(atom_type: xsd.AtomicType, var: str) -> str:
         xsd.AtomicType.DOUBLE: 'float({0})',
         xsd.AtomicType.BOOL: '_xml_bool({0})',
         xsd.AtomicType.DATE: '_xml_date({0})',
-        xsd.AtomicType.BYTES: "({0}).encode('utf-8')",
+        xsd.AtomicType.BASE64_BINARY: '_xml_base64({0})',
+        xsd.AtomicType.HEX_BINARY: '_xml_hex({0})',
         xsd.AtomicType.SIMPLEANY: '{0}',
         xsd.AtomicType.COMPLEXANY: '{0}',
     }
@@ -630,6 +644,8 @@ class PyXMLConverterGenerator:
             yield f'from {self._package} import {self._module}'
         else:
             yield f'import {self._module}'
+        yield 'import base64'
+        yield 'import binascii'
         yield 'import collections'
         yield 'import datetime'
         yield 'import re'
