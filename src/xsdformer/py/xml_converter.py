@@ -97,6 +97,9 @@ def _xml_hex(val: str | None) -> bytes:
 
 
 def _xml_date(val: str) -> datetime.datetime:
+    # Parses both xs:date and xs:dateTime; a value without an offset is naive.
+    if 'T' in val:
+        return datetime.datetime.fromisoformat(val)
     if val.endswith('Z'):
         val = val[:-1] + '+00:00'
     if re.match(r'[+-]\d{2}:\d{2}$', val[-6:]):
