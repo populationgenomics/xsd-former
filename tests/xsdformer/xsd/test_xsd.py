@@ -1,5 +1,7 @@
 import io
 
+import pytest
+
 from xsdformer.xsd import xsd
 
 _TEST_XSD = """
@@ -441,6 +443,97 @@ def test_binary_types() -> None:
     assert fields['digest'].proto_type is xsd.AtomicType.HEX_BINARY
     assert xsd.AtomicType.BASE64_BINARY.proto_str == 'bytes'
     assert xsd.AtomicType.HEX_BINARY.proto_str == 'bytes'
+
+
+# Every XSD 1.0 built-in simple type (19 primitive, 25 derived).
+_BUILTIN_TYPES = {
+    'string': xsd.AtomicType.STRING,
+    'normalizedString': xsd.AtomicType.STRING,
+    'token': xsd.AtomicType.STRING,
+    'language': xsd.AtomicType.STRING,
+    'Name': xsd.AtomicType.STRING,
+    'NCName': xsd.AtomicType.STRING,
+    'NMTOKEN': xsd.AtomicType.STRING,
+    'NMTOKENS': xsd.AtomicType.STRING,
+    'ID': xsd.AtomicType.ID,
+    'IDREF': xsd.AtomicType.STRING,
+    'IDREFS': xsd.AtomicType.STRING,
+    'ENTITY': xsd.AtomicType.STRING,
+    'ENTITIES': xsd.AtomicType.STRING,
+    'QName': xsd.AtomicType.STRING,
+    'NOTATION': xsd.AtomicType.STRING,
+    'anyURI': xsd.AtomicType.URI,
+    'boolean': xsd.AtomicType.BOOL,
+    'float': xsd.AtomicType.FLOAT,
+    'double': xsd.AtomicType.DOUBLE,
+    'decimal': xsd.AtomicType.DOUBLE,
+    'byte': xsd.AtomicType.INT32,
+    'short': xsd.AtomicType.INT32,
+    'int': xsd.AtomicType.INT32,
+    'long': xsd.AtomicType.INT64,
+    'integer': xsd.AtomicType.INT64,
+    'negativeInteger': xsd.AtomicType.INT64,
+    'nonPositiveInteger': xsd.AtomicType.INT64,
+    'unsignedByte': xsd.AtomicType.UINT32,
+    'unsignedShort': xsd.AtomicType.UINT32,
+    'unsignedInt': xsd.AtomicType.UINT32,
+    'unsignedLong': xsd.AtomicType.UINT64,
+    'nonNegativeInteger': xsd.AtomicType.UINT64,
+    'positiveInteger': xsd.AtomicType.UINT64,
+    'date': xsd.AtomicType.DATE,
+    'dateTime': xsd.AtomicType.DATE,
+    'time': xsd.AtomicType.STRING,
+    'duration': xsd.AtomicType.STRING,
+    'gYear': xsd.AtomicType.STRING,
+    'gYearMonth': xsd.AtomicType.STRING,
+    'gMonth': xsd.AtomicType.STRING,
+    'gMonthDay': xsd.AtomicType.STRING,
+    'gDay': xsd.AtomicType.STRING,
+    'base64Binary': xsd.AtomicType.BASE64_BINARY,
+    'hexBinary': xsd.AtomicType.HEX_BINARY,
+}
+
+
+@pytest.mark.parametrize(('builtin', 'expected'), _BUILTIN_TYPES.items())
+def test_builtin_type(builtin: str, expected: xsd.AtomicType) -> None:
+    schema = f"""
+    <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+      <xs:complexType name="RootType">
+        <xs:sequence>
+          <xs:element name="elem" type="xs:{builtin}" />
+        </xs:sequence>
+        <xs:attribute name="attr" type="xs:{builtin}" />
+      </xs:complexType>
+      <xs:element name="root" type="RootType" />
+    </xs:schema>
+    """
+    (root_type,) = xsd.process_xsd(io.StringIO(schema))
+    fields = {f.name: f for f in root_type.get_fields()}
+    assert fields['elem'].proto_type is expected
+    assert fields['attr'].proto_type is expected
+
+
+_LIST_XSD = """
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:simpleType name="Ints">
+    <xs:list itemType="xs:int" />
+  </xs:simpleType>
+  <xs:complexType name="RootType">
+    <xs:sequence>
+      <xs:element name="ints" type="Ints" />
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element name="root" type="RootType" />
+</xs:schema>
+"""
+
+
+def test_list_type() -> None:
+    type_defs = xsd.process_xsd(io.StringIO(_LIST_XSD))
+    type_defs_by_name = {t.name: t for t in type_defs if t.name}
+
+    fields = {f.name: f for f in type_defs_by_name['RootType'].get_fields()}
+    assert fields['ints'].proto_type is xsd.AtomicType.STRING
 
 
 _DOCUMENTATION_XSD = """

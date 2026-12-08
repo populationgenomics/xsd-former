@@ -83,10 +83,6 @@ class AtomicType(enum.Enum):
     ID = enum.auto()
     URI = enum.auto()
     STRING = enum.auto()
-    INT8 = enum.auto()
-    UINT8 = enum.auto()
-    INT16 = enum.auto()
-    UINT16 = enum.auto()
     INT32 = enum.auto()
     UINT32 = enum.auto()
     UINT64 = enum.auto()
@@ -109,10 +105,6 @@ _PROTO_STR_LUT = {
     AtomicType.ID: 'string',
     AtomicType.URI: 'string',
     AtomicType.STRING: 'string',
-    AtomicType.INT8: 'int8',
-    AtomicType.UINT8: 'uint8',
-    AtomicType.INT16: 'int16',
-    AtomicType.UINT16: 'uint16',
     AtomicType.INT32: 'int32',
     AtomicType.UINT32: 'uint32',
     AtomicType.UINT64: 'uint64',
@@ -130,15 +122,45 @@ _PROTO_STR_LUT = {
 
 _PROTO_ATOMIC_TYPE: dict[type, AtomicType] = {
     elementpath.datatypes.proxies.StringProxy: AtomicType.STRING,
+    elementpath.datatypes.string.NormalizedString: AtomicType.STRING,
+    elementpath.datatypes.string.XsdToken: AtomicType.STRING,
+    elementpath.datatypes.string.Language: AtomicType.STRING,
+    elementpath.datatypes.string.Name: AtomicType.STRING,
+    elementpath.datatypes.string.NCName: AtomicType.STRING,
+    elementpath.datatypes.string.NMToken: AtomicType.STRING,
+    elementpath.datatypes.string.Idref: AtomicType.STRING,
+    elementpath.datatypes.string.Entity: AtomicType.STRING,
+    elementpath.datatypes.qname.QName: AtomicType.STRING,
+    elementpath.datatypes.qname.Notation: AtomicType.STRING,
     elementpath.datatypes.string.Id: AtomicType.ID,
     elementpath.datatypes.uri.AnyURI: AtomicType.URI,
+    # Protobuf has no integer narrower than 32 bits.
+    elementpath.datatypes.numeric.Byte: AtomicType.INT32,
+    elementpath.datatypes.numeric.Short: AtomicType.INT32,
     elementpath.datatypes.numeric.Int: AtomicType.INT32,
+    elementpath.datatypes.numeric.Long: AtomicType.INT64,
+    elementpath.datatypes.numeric.UnsignedByte: AtomicType.UINT32,
+    elementpath.datatypes.numeric.UnsignedShort: AtomicType.UINT32,
+    elementpath.datatypes.numeric.UnsignedInt: AtomicType.UINT32,
+    elementpath.datatypes.numeric.UnsignedLong: AtomicType.UINT64,
     elementpath.datatypes.numeric.PositiveInteger: AtomicType.UINT64,
     elementpath.datatypes.numeric.NonNegativeInteger: AtomicType.UINT64,
+    elementpath.datatypes.numeric.NegativeInteger: AtomicType.INT64,
+    elementpath.datatypes.numeric.NonPositiveInteger: AtomicType.INT64,
     elementpath.datatypes.numeric.Integer: AtomicType.INT64,
     elementpath.datatypes.datetime.Date10: AtomicType.DATE,
     elementpath.datatypes.datetime.DateTime10: AtomicType.DATE,
+    # No protobuf type holds a dateless or partial date-time with an optional
+    # UTC offset, nor a duration mixing months and seconds: keep the lexical form.
+    elementpath.datatypes.datetime.Time: AtomicType.STRING,
+    elementpath.datatypes.datetime.Duration: AtomicType.STRING,
+    elementpath.datatypes.datetime.GregorianYear10: AtomicType.STRING,
+    elementpath.datatypes.datetime.GregorianYearMonth10: AtomicType.STRING,
+    elementpath.datatypes.datetime.GregorianMonth: AtomicType.STRING,
+    elementpath.datatypes.datetime.GregorianMonthDay: AtomicType.STRING,
+    elementpath.datatypes.datetime.GregorianDay: AtomicType.STRING,
     elementpath.datatypes.proxies.BooleanProxy: AtomicType.BOOL,
+    elementpath.datatypes.numeric.Float10: AtomicType.FLOAT,
     elementpath.datatypes.proxies.DoubleProxy10: AtomicType.DOUBLE,
     elementpath.datatypes.proxies.DecimalProxy: AtomicType.DOUBLE,
     elementpath.datatypes.binary.Base64Binary: AtomicType.BASE64_BINARY,
@@ -467,7 +489,8 @@ def _get_proto_type(t: xmlschema.XsdType) -> AtomicType:
         return AtomicType.COMPLEXANY
     if t.is_simple() and t.name == xmlschema.names.XSD_ANY_SIMPLE_TYPE:
         return AtomicType.SIMPLEANY
-    if t.is_union():
+    # A list keeps its whitespace-separated lexical form.
+    if t.is_union() or t.is_list():
         return AtomicType.STRING
     if isinstance(t, xmlschema.validators.simple_types.XsdAtomicBuiltin):
         return _PROTO_ATOMIC_TYPE[t.simple_type.datatype]
@@ -692,7 +715,12 @@ def _include_type(xsd_type: xmlschema.XsdType | None) -> bool:
             isinstance(xsd_type, xmlschema.validators.XsdAtomicRestriction) and xsd_type.enumeration is not None,
         )
 
-    return not (xsd_type is None or (xsd_type.is_atomic() and not _is_enum(xsd_type)) or _is_any_type(xsd_type))
+    return not (
+        xsd_type is None
+        or (xsd_type.is_atomic() and not _is_enum(xsd_type))
+        or xsd_type.is_list()
+        or _is_any_type(xsd_type)
+    )
 
 
 def _get_xsd_dependencies(component: xmlschema.XsdComponent) -> set[_BaseXsdType]:

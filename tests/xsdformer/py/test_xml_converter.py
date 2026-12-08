@@ -471,6 +471,67 @@ def test_xsd_binary_rejects_malformed_value(
         binary_module.Root(root)
 
 
+_BUILTINS_XSD = """
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:element name="root">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="token" type="xs:token"/>
+        <xs:element name="refs" type="xs:IDREFS"/>
+        <xs:element name="small" type="xs:byte"/>
+        <xs:element name="big" type="xs:unsignedLong"/>
+        <xs:element name="ratio" type="xs:float"/>
+        <xs:element name="at" type="xs:time"/>
+        <xs:element name="span" type="xs:duration"/>
+      </xs:sequence>
+      <xs:attribute name="year" type="xs:gYear"/>
+      <xs:attribute name="port" type="xs:unsignedShort"/>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>
+"""
+
+_BUILTINS_XML = """
+<root year="2026+10:00" port="8080">
+  <token>abc</token>
+  <refs>a1 a2 a3</refs>
+  <small>-128</small>
+  <big>18446744073709551615</big>
+  <ratio>0.5</ratio>
+  <at>13:20:00.5+10:00</at>
+  <span>P1Y2M3DT4H</span>
+</root>
+"""
+
+_BUILTINS_PROTO = """
+year: "2026+10:00"
+port: 8080
+token: "abc"
+refs: "a1 a2 a3"
+small: -128
+big: 18446744073709551615
+ratio: 0.5
+at: "13:20:00.5+10:00"
+span: "P1Y2M3DT4H"
+"""
+
+
+def test_xsd_builtins(
+    py_converter_module_factory: conftest.PyConverterModuleFactory,
+) -> None:
+    builtins_module = py_converter_module_factory(
+        _BUILTINS_XSD,
+        proto_namespace='builtins',
+        py_module='builtins_converter',
+    )
+    builtins_pb2 = builtins_module.builtins_pb2
+
+    root = etree.XML(_BUILTINS_XML, parser=None)
+    proto = builtins_module.Root(root)
+    expected_proto = text_format.Parse(_BUILTINS_PROTO, builtins_pb2.Root())
+    assert proto == expected_proto
+
+
 _MIXED_XSD = """
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
   <xs:element name="root">
