@@ -1,9 +1,11 @@
+import binascii
 import os
 import subprocess
 import sys
 import types
 import xml.etree.ElementTree as ET
 
+import pytest
 from google.protobuf import text_format
 from lxml import etree
 
@@ -385,6 +387,88 @@ def test_xsd_date(
     proto = date_module.Root(root)
     expected_proto = text_format.Parse(_DATE_PROTO, date_pb2.Root())
     assert proto == expected_proto
+
+
+_BINARY_XSD = """
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:element name="root">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="encoded" type="xs:base64Binary"/>
+        <xs:element name="hex" type="xs:hexBinary"/>
+        <xs:element name="empty" type="xs:base64Binary"/>
+        <xs:element name="chunk" type="xs:base64Binary" maxOccurs="unbounded"/>
+      </xs:sequence>
+      <xs:attribute name="digest" type="xs:hexBinary"/>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>
+"""
+
+_BINARY_XML = """
+<root digest="00ff">
+  <encoded>
+    aGVsbG8g
+    d29ybGQ=
+  </encoded>
+  <hex> DEADbeef </hex>
+  <empty/>
+  <chunk>AA==</chunk>
+  <chunk>/w==</chunk>
+</root>
+"""
+
+_BINARY_PROTO = r"""
+digest: "\000\377"
+encoded: "hello world"
+hex: "\336\255\276\357"
+chunk: "\000"
+chunk: "\377"
+"""
+
+
+def test_xsd_binary(
+    py_converter_module_factory: conftest.PyConverterModuleFactory,
+) -> None:
+    binary_module = py_converter_module_factory(
+        _BINARY_XSD,
+        proto_namespace='binary',
+        py_module='binary',
+    )
+    binary_pb2 = binary_module.binary_pb2
+
+    root = etree.XML(_BINARY_XML, parser=None)
+    proto = binary_module.Root(root)
+    expected_proto = text_format.Parse(_BINARY_PROTO, binary_pb2.Root())
+    assert proto == expected_proto
+
+
+@pytest.mark.parametrize(
+    ('elem', 'value'),
+    [
+        ('encoded', 'not*base64'),
+        ('encoded', 'aGVsbG8'),
+        ('hex', 'abc'),
+        ('hex', 'zz'),
+    ],
+)
+def test_xsd_binary_rejects_malformed_value(
+    py_converter_module_factory: conftest.PyConverterModuleFactory,
+    elem: str,
+    value: str,
+) -> None:
+    binary_module = py_converter_module_factory(
+        _BINARY_XSD,
+        proto_namespace='binary',
+        py_module='binary',
+    )
+    values = {'encoded': 'AA==', 'hex': '00'} | {elem: value}
+    root = etree.XML(
+        f'<root><encoded>{values["encoded"]}</encoded><hex>{values["hex"]}</hex><empty/><chunk>AA==</chunk></root>',
+        parser=None,
+    )
+    with pytest.raises(binascii.Error):
+        binary_module.Root(root)
 
 
 _MIXED_XSD = """

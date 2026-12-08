@@ -94,7 +94,8 @@ class AtomicType(enum.Enum):
     FLOAT = enum.auto()
     DOUBLE = enum.auto()
     BOOL = enum.auto()
-    BYTES = enum.auto()
+    BASE64_BINARY = enum.auto()
+    HEX_BINARY = enum.auto()
     DATE = enum.auto()
     SIMPLEANY = enum.auto()
     COMPLEXANY = enum.auto()
@@ -119,7 +120,8 @@ _PROTO_STR_LUT = {
     AtomicType.FLOAT: 'float',
     AtomicType.DOUBLE: 'double',
     AtomicType.BOOL: 'bool',
-    AtomicType.BYTES: 'bytes',
+    AtomicType.BASE64_BINARY: 'bytes',
+    AtomicType.HEX_BINARY: 'bytes',
     AtomicType.DATE: 'google.protobuf.Timestamp',
     AtomicType.SIMPLEANY: 'string',
     AtomicType.COMPLEXANY: 'string',
@@ -139,6 +141,8 @@ _PROTO_ATOMIC_TYPE: dict[type, AtomicType] = {
     elementpath.datatypes.proxies.BooleanProxy: AtomicType.BOOL,
     elementpath.datatypes.proxies.DoubleProxy10: AtomicType.DOUBLE,
     elementpath.datatypes.proxies.DecimalProxy: AtomicType.DOUBLE,
+    elementpath.datatypes.binary.Base64Binary: AtomicType.BASE64_BINARY,
+    elementpath.datatypes.binary.HexBinary: AtomicType.HEX_BINARY,
 }
 
 

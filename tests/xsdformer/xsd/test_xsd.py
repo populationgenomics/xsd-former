@@ -412,6 +412,37 @@ def test_user_defined_simple_types() -> None:
     assert union_field.proto_type is xsd.AtomicType.STRING
 
 
+_BINARY_XSD = """
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:simpleType name="Digest">
+    <xs:restriction base="xs:hexBinary">
+      <xs:length value="20" />
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:complexType name="RootType">
+    <xs:sequence>
+      <xs:element name="encoded" type="xs:base64Binary" />
+      <xs:element name="hex" type="xs:hexBinary" />
+      <xs:element name="digest" type="Digest" />
+    </xs:sequence>
+  </xs:complexType>
+  <xs:element name="root" type="RootType" />
+</xs:schema>
+"""
+
+
+def test_binary_types() -> None:
+    type_defs = xsd.process_xsd(io.StringIO(_BINARY_XSD))
+    type_defs_by_name = {t.name: t for t in type_defs if t.name}
+
+    fields = {f.name: f for f in type_defs_by_name['RootType'].get_fields()}
+    assert fields['encoded'].proto_type is xsd.AtomicType.BASE64_BINARY
+    assert fields['hex'].proto_type is xsd.AtomicType.HEX_BINARY
+    assert fields['digest'].proto_type is xsd.AtomicType.HEX_BINARY
+    assert xsd.AtomicType.BASE64_BINARY.proto_str == 'bytes'
+    assert xsd.AtomicType.HEX_BINARY.proto_str == 'bytes'
+
+
 _DOCUMENTATION_XSD = """
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
   <xs:complexType name="DocumentedType">
