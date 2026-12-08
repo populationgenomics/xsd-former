@@ -354,6 +354,11 @@ _DATE_XSD = """
     <xs:complexType>
       <xs:sequence>
         <xs:element name="date" type="xs:date"/>
+        <xs:element name="offset_date" type="xs:date"/>
+        <xs:element name="naive_date" type="xs:date"/>
+        <xs:element name="date_time" type="xs:dateTime"/>
+        <xs:element name="offset_date_time" type="xs:dateTime"/>
+        <xs:element name="naive_date_time" type="xs:dateTime"/>
       </xs:sequence>
     </xs:complexType>
   </xs:element>
@@ -363,12 +368,33 @@ _DATE_XSD = """
 _DATE_XML = """
 <root>
   <date>2025-07-31Z</date>
+  <offset_date>2025-07-31+10:00</offset_date>
+  <naive_date>2025-07-31</naive_date>
+  <date_time>2025-07-31T01:02:03Z</date_time>
+  <offset_date_time>2025-07-31T01:02:03.25+10:00</offset_date_time>
+  <naive_date_time>2025-07-31T01:02:03</naive_date_time>
 </root>
 """
 
 _DATE_PROTO = """
 date {
   seconds: 1753920000
+}
+offset_date {
+  seconds: 1753884000
+}
+naive_date {
+  seconds: 1753920000
+}
+date_time {
+  seconds: 1753923723
+}
+offset_date_time {
+  seconds: 1753887723
+  nanos: 250000000
+}
+naive_date_time {
+  seconds: 1753923723
 }
 """
 
