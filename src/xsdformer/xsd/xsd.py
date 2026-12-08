@@ -151,7 +151,7 @@ _PROTO_ATOMIC_TYPE: dict[type, AtomicType] = {
     elementpath.datatypes.datetime.Date10: AtomicType.DATE,
     elementpath.datatypes.datetime.DateTime10: AtomicType.DATE,
     # No protobuf type holds a dateless or partial date-time with an optional
-    # UTC offset, nor a duration mixing months and seconds: keep the lexical form.
+    # UTC offset, nor a duration mixing months and seconds.
     elementpath.datatypes.datetime.Time: AtomicType.STRING,
     elementpath.datatypes.datetime.Duration: AtomicType.STRING,
     elementpath.datatypes.datetime.GregorianYear10: AtomicType.STRING,
@@ -489,7 +489,6 @@ def _get_proto_type(t: xmlschema.XsdType) -> AtomicType:
         return AtomicType.COMPLEXANY
     if t.is_simple() and t.name == xmlschema.names.XSD_ANY_SIMPLE_TYPE:
         return AtomicType.SIMPLEANY
-    # A list keeps its whitespace-separated lexical form.
     if t.is_union() or t.is_list():
         return AtomicType.STRING
     if isinstance(t, xmlschema.validators.simple_types.XsdAtomicBuiltin):
@@ -690,8 +689,6 @@ def _make_definition_for(
             return None
         case xmlschema.validators.XsdAtomicBuiltin():
             return None
-        case xmlschema.validators.XsdUnion():
-            return None
         case simple_types.XsdSimpleType() if t.enumeration is not None:
             return _make_enum_for(t)
         case complex_types.XsdComplexType():
@@ -701,26 +698,21 @@ def _make_definition_for(
 
 
 def _include_type(xsd_type: xmlschema.XsdType | None) -> bool:
-    def _is_any_type(xsd_type: xmlschema.XsdType) -> bool:
-        match xsd_type:
-            case complex_types.XsdComplexType(name=xmlschema.names.XSD_ANY_TYPE):
-                return True
-            case simple_types.XsdSimpleType(name=xmlschema.names.XSD_ANY_SIMPLE_TYPE):
-                return True
-            case _:
-                return False
+    """Whether a type gets its own definition: a message, or an enum of non-list values.
 
-    def _is_enum(xsd_type: xmlschema.XsdType) -> bool:
-        return bool(
-            isinstance(xsd_type, xmlschema.validators.XsdAtomicRestriction) and xsd_type.enumeration is not None,
-        )
-
-    return not (
-        xsd_type is None
-        or (xsd_type.is_atomic() and not _is_enum(xsd_type))
-        or xsd_type.is_list()
-        or _is_any_type(xsd_type)
-    )
+    Every other simple type (plain atomic, list, union) resolves to an
+    `AtomicType` at the field that uses it.
+    """
+    match xsd_type:
+        case None:
+            return False
+        case complex_types.XsdComplexType():
+            return xsd_type.name != xmlschema.names.XSD_ANY_TYPE
+        case xmlschema.validators.XsdAtomicRestriction():
+            # A restriction of a list is also an XsdAtomicRestriction.
+            return xsd_type.enumeration is not None and not xsd_type.is_list()
+        case _:
+            return False
 
 
 def _get_xsd_dependencies(component: xmlschema.XsdComponent) -> set[_BaseXsdType]:
@@ -754,11 +746,6 @@ def _get_xsd_type_dependencies(t: xmlschema.XsdType) -> set[_BaseXsdType]:
         deps.update(_get_xsd_dependencies(t.base_type))
 
     match t:
-        case xmlschema.validators.XsdUnion():
-            for member in t.member_types:
-                deps.update(_get_xsd_dependencies(member))
-        case xmlschema.validators.simple_types.XsdList():
-            deps.update(_get_xsd_dependencies(t.item_type))
         case complex_types.XsdComplexType():
             deps.update(_get_xsd_dependencies(t.attributes))
             deps.update(_get_xsd_dependencies(t.content))

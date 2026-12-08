@@ -518,9 +518,28 @@ _LIST_XSD = """
   <xs:simpleType name="Ints">
     <xs:list itemType="xs:int" />
   </xs:simpleType>
+  <xs:simpleType name="IntsOrText">
+    <xs:union memberTypes="Ints xs:string" />
+  </xs:simpleType>
+  <xs:simpleType name="Tokens">
+    <xs:restriction base="xs:NMTOKENS">
+      <xs:enumeration value="a b" />
+      <xs:enumeration value="c" />
+    </xs:restriction>
+  </xs:simpleType>
+  <xs:complexType name="Refs">
+    <xs:simpleContent>
+      <xs:extension base="xs:IDREFS">
+        <xs:attribute name="kind" type="xs:string" />
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
   <xs:complexType name="RootType">
     <xs:sequence>
       <xs:element name="ints" type="Ints" />
+      <xs:element name="ints_or_text" type="IntsOrText" />
+      <xs:element name="tokens" type="Tokens" />
+      <xs:element name="refs" type="Refs" />
     </xs:sequence>
   </xs:complexType>
   <xs:element name="root" type="RootType" />
@@ -534,6 +553,16 @@ def test_list_type() -> None:
 
     fields = {f.name: f for f in type_defs_by_name['RootType'].get_fields()}
     assert fields['ints'].proto_type is xsd.AtomicType.STRING
+    assert fields['ints_or_text'].proto_type is xsd.AtomicType.STRING
+    assert fields['tokens'].proto_type is xsd.AtomicType.STRING
+
+    # List-typed simple content keeps its message and attributes.
+    refs_type = type_defs_by_name['Refs']
+    assert fields['refs'].proto_type is refs_type
+    assert {f.name: f.proto_type for f in refs_type.get_fields()} == {
+        'kind': xsd.AtomicType.STRING,
+        'value': xsd.AtomicType.STRING,
+    }
 
 
 _DOCUMENTATION_XSD = """
